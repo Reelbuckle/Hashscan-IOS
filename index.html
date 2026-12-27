@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The page can only ever talk to its own site and the breached-password list. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; worker-src 'self'; connect-src https://api.pwnedpasswords.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Hashscan Mobile</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hashscan">
+<meta name="theme-color" content="#edf0f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10161c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#edf0f3;--card:#fff;--ink:#15202a;--soft:#56636f;--line:#d3dae0;
+  --ok:#0e6b43;--okbg:#dcf1e6;--careful:#7d4c00;--carefulbg:#ffecc7;--danger:#ab1f1f;--dangerbg:#ffe0dd}
+@media (prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--ink:#eaf0f5;--soft:#9dabb8;--line:#303d49;
+  --ok:#7fdcae;--okbg:#133526;--careful:#ffc966;--carefulbg:#3b2b0b;--danger:#ff9e96;--dangerbg:#431a1a}}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,sans-serif;
+  padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 100px)}
+main{max-width:520px;margin:0 auto}
+h1{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin-bottom:6px}
+.lead{color:var(--soft);margin-bottom:18px}
+label{display:block;font-weight:600;margin-bottom:6px}
+textarea,input[type=text],input[type=password]{width:100%;font:17px/1.4 ui-monospace,Menlo,monospace;color:var(--ink);
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;resize:none}
+button{font:600 17px/1.2 system-ui,-apple-system,sans-serif;min-height:50px;border-radius:12px;border:1px solid var(--line);
+  background:var(--card);color:var(--ink);padding:0 16px;touch-action:manipulation}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.55}
+:focus-visible{outline:3px solid #3c8ce0;outline-offset:2px}
+.row{display:flex;gap:10px;margin-top:12px}
+.row>*{flex:1}
+.result{margin-top:20px;border-radius:14px;padding:18px;background:var(--card)}
+.result.ok{background:var(--okbg)}.result.careful{background:var(--carefulbg)}.result.danger{background:var(--dangerbg)}
+.result h2{font-size:21px;line-height:1.25}
+.ok h2{color:var(--ok)}.careful h2{color:var(--careful)}.danger h2{color:var(--danger)}
+.result h3{font-size:15px;margin:16px 0 4px}
+.result ul{padding-left:20px}.result li{margin:5px 0}
+.result p{margin-top:8px}
+.addr{font:16px/1.5 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;unicode-bidi:isolate;opacity:.95;
+  max-height:9em;overflow:auto}
+.addr span{opacity:.72}
+.addr b{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+.pw{font:21px/1.45 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:16px;min-height:64px;user-select:all;-webkit-user-select:all}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;margin:10px 0 0}
+.setting label{margin:0}
+input[type=range]{width:100%;height:36px;accent-color:var(--ink)}
+input[type=checkbox]{width:26px;height:26px;accent-color:var(--ink)}
+.note{color:var(--soft);font-size:15px;margin-top:16px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  padding:6px 10px calc(env(safe-area-inset-bottom) + 6px)}
+nav div{max-width:520px;margin:0 auto;display:flex;gap:6px}
+nav button{flex:1;border:0;font-size:15px;color:var(--soft);background:none;padding:0 4px}
+nav button[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+  <section id="link">
+    <h1>Check a link</h1>
+    <p class="lead">Got a sketchy link? Paste it here before you tap it.</p>
+    <label for="linkBox">Link or whole message</label>
+    <textarea id="linkBox" rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+    <div class="row"><button id="linkPaste">Paste</button><button class="main" id="linkGo">Check link</button></div>
+    <div class="result" id="linkOut" role="status" hidden></div>
+    <p class="note">The link is never opened or sent anywhere. This checks the address, not the page behind it.</p>
+  </section>
+
+  <section id="breach" hidden>
+    <h1>Check a password</h1>
+    <p class="lead">See if a password has shown up in a known data breach.</p>
+    <label for="pwBox">Password</label>
+    <input type="password" id="pwBox" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
+    <div class="row"><button id="pwShow" aria-pressed="false">Show</button><button class="main" id="pwGo">Check password</button></div>
+    <div class="result" id="pwOut" role="status" hidden></div>
+    <p class="note">Your password stays on this phone. Only the first 5 characters of its SHA-1 fingerprint go to Have I Been Pwned, and the match is done here.</p>
+  </section>
+
+  <section id="make" hidden>
+    <h1>Make a password</h1>
+    <p class="lead">Random, made on this phone, and never saved.</p>
+    <div class="pw" id="made" aria-live="polite"></div>
+    <div class="row"><button id="madeNew">New one</button><button class="main" id="madeCopy">Copy</button></div>
+    <div class="setting"><label for="len">Length</label><output id="lenOut" for="len">20</output></div>
+    <input type="range" id="len" min="12" max="40" value="20">
+    <div class="setting"><label for="sym">Include symbols</label><input type="checkbox" id="sym" checked></div>
+    <p class="note">Save it in your password manager before you leave this page. Use a different password for every account.</p>
+  </section>
+</main>
+<nav aria-label="Tools"><div>
+  <button data-tab="link" aria-current="page">Link</button>
+  <button data-tab="breach">Password</button>
+  <button data-tab="make">Generate</button>
+</div></nav>
+
+<script>
+"use strict";
+/* ---------- link rules, ported from Hashscan's linkcheck.py ---------- */
+const OFFICIAL = {
+  roblox:["roblox.com","rbxcdn.com"],
+  discord:["discord.com","discord.gg","discord.gift","discordapp.com","discordapp.net","discord.media","discordstatus.com","discord.new"],
+  microsoft:["microsoft.com","live.com","office.com","microsoftonline.com","windows.com","xbox.com","bing.com","msn.com","outlook.com","skype.com","azure.com","office365.com","sharepoint.com","onedrive.com","visualstudio.com"],
+  google:["google.com","gmail.com","googleapis.com","gstatic.com","googleusercontent.com","goo.gl","g.co","blogspot.com","withgoogle.com","google.co.uk","google.ca","google.com.au","google.de","google.fr","google.co.in"],
+  youtube:["youtube.com","youtu.be","ytimg.com","googlevideo.com"],
+  gmail:["gmail.com","google.com"],
+  apple:["apple.com","icloud.com","itunes.com","mzstatic.com"],
+  icloud:["icloud.com","apple.com"],
+  steam:["steampowered.com","steamcommunity.com","steamstatic.com","steamusercontent.com"],
+  steampowered:["steampowered.com"],
+  steamcommunity:["steamcommunity.com"],
+  epicgames:["epicgames.com","unrealengine.com","fortnite.com"],
+  fortnite:["fortnite.com","epicgames.com"],
+  minecraft:["minecraft.net","mojang.com","minecraftservices.com"],
+  mojang:["mojang.com","minecraft.net"],
+  paypal:["paypal.com","paypal.me","paypalobjects.com"],
+  amazon:["amazon.com","amazonaws.com","amazon.co.uk","amazon.de","amazon.ca","amazon.in","amzn.to","amazon.fr","amazon.com.au","amazon.co.jp"],
+  facebook:["facebook.com","fb.com","fbcdn.net","messenger.com"],
+  instagram:["instagram.com","cdninstagram.com"],
+  whatsapp:["whatsapp.com","whatsapp.net","wa.me"],
+  netflix:["netflix.com","nflxvideo.net"],
+  spotify:["spotify.com","scdn.co"],
+  tiktok:["tiktok.com","tiktokcdn.com","tiktokv.com"],
+  twitch:["twitch.tv","ttvnw.net","twitchcdn.net"],
+  snapchat:["snapchat.com","sc-cdn.net"],
+  twitter:["twitter.com","x.com","t.co","twimg.com"],
+  github:["github.com","githubusercontent.com","github.io","githubassets.com"],
+  nintendo:["nintendo.com","nintendo.net"],
+  playstation:["playstation.com","sony.com"],
+  blizzard:["blizzard.com","battle.net"],
+  dropbox:["dropbox.com","dropboxusercontent.com"],
+  linkedin:["linkedin.com","licdn.com"]
+};
+// Anyone can put a page or file on these, so the famous owner proves nothing about it.
+const ANYONE_CAN_HOST = new Set(["github.io","githubusercontent.com","blogspot.com","googleusercontent.com","dropboxusercontent.com","amazonaws.com","sharepoint.com",
+  "pages.dev","workers.dev","netlify.app","vercel.app","web.app","firebaseapp.com","weebly.com","wixsite.com","glitch.me","repl.co","replit.app"]);
+const MULTI_SUFFIX = new Set("co.uk org.uk ac.uk gov.uk com.au net.au co.nz co.jp com.br co.in co.za com.mx com.tr com.cn com.sg co.kr com.ar".split(" "));
+const SHORTENERS = new Set("bit.ly tinyurl.com t.co goo.gl is.gd cutt.ly rebrand.ly shorturl.at ow.ly buff.ly tiny.cc rb.gy t.ly s.id bl.ink lnkd.in adf.ly shorte.st".split(" "));
+const RISKY_TLDS = {zip:30,mov:30,xyz:15,top:15,click:15,gq:15,tk:15,ml:15,cf:15,ga:15,work:15,rest:15,buzz:15,cam:15,icu:15,monster:15};
+const SCAM_WORDS = ["free robux","robux","free-robux","nitro","giveaway","airdrop","gift","claim","verify","login","signin","sign-in","password","wallet","bonus","prize","winner","generator","hack","unlock","limited-offer","urgent","suspended","vbucks","v-bucks","freevbucks","verification","secure-"];
+const PROGRAM_EXT = [".exe",".scr",".msi",".bat",".cmd",".js",".vbs",".jar",".lnk",".ps1",".hta",".iso",".img",".dll",".apk",".com",".pif",".wsf"];
+const ARCHIVE_EXT = [".zip",".rar",".7z"];
+const BAD_SCHEMES = ["javascript","data","vbscript","file"];
+const SKELETON = {"0":"o","1":"l","i":"l","|":"l","3":"e","4":"a","5":"s","7":"t","@":"a","$":"s",
+  "\u0430":"a","\u0435":"e","\u043e":"o","\u0440":"p","\u0441":"c","\u0443":"y","\u0445":"x","\u0456":"l","\u0455":"s","\u0458":"j","\u03bf":"o","\u03b1":"a","\u03bd":"v","\u03c1":"p"};
+const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
+const skeleton = t => [...t.toLowerCase().replaceAll("rn","m").replaceAll("vv","w").replaceAll("cl","d")].map(c => SKELETON[c] || c).join("");
+const endsWithAny = (s, list) => list.some(e => s.endsWith(e));
+
+function editDistance(a, b) {
+  let prev = Array.from({length: b.length + 1}, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j] + 1, row[j-1] + 1, prev[j-1] + (a[i-1] !== b[j-1] ? 1 : 0)));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+function extractUrl(text) {
+  text = (text || "").trim().replace(/^[<>"']+|[<>"']+$/g, "");
+  const m = text.match(/[a-z][a-z0-9+.\-]*:(?:\/\/)?[^\s<>"']+|(?:[\p{L}\p{N}_\-]+\.)+\p{L}{2,}(?:[\/:?#][^\s<>"']*)?/iu);
+  if (!m) return "";
+  let url = m[0];
+  const scheme = (url.match(/^([a-z][a-z0-9+.\-]*):/i) || [])[1];
+  if (scheme && !/^https?$/i.test(scheme) && !BAD_SCHEMES.includes(scheme.toLowerCase())) {
+    const inner = url.match(/https?:\/\/.+/i);           // "link:https://..." means the https part
+    if (inner) url = inner[0];
+  }
+  return url.replace(/[.,);\]]+$/, "");
+}
+
+function splitDomain(host) {
+  const labels = host.split(".");
+  const n = labels.length >= 3 && MULTI_SUFFIX.has(labels.slice(-2).join(".")) ? 3 : Math.min(2, labels.length);
+  return [labels.slice(-n).join("."), labels.slice(0, -n)];
+}
+
+function punyDecode(label) {                              // RFC 3492
+  const input = label.slice(4), cut = input.lastIndexOf("-");
+  const out = cut > 0 ? [...input.slice(0, cut)].map(c => c.codePointAt(0)) : [];
+  let n = 128, i = 0, bias = 72, pos = cut > 0 ? cut + 1 : 0;
+  while (pos < input.length) {
+    const old = i;
+    for (let w = 1, k = 36; ; k += 36) {
+      const c = input.charCodeAt(pos++);
+      const d = c >= 48 && c <= 57 ? c - 22 : c >= 97 && c <= 122 ? c - 97 : NaN;
+      if (Number.isNaN(d)) throw new Error("bad punycode");
+      i += d * w;
+      const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias;
+      if (d < t) break;
+      w *= 36 - t;
+    }
+    const len = out.length + 1;
+    let delta = old === 0 ? Math.floor(i / 700) : Math.floor((i - old) / 2), k = 0;
+    delta += Math.floor(delta / len);
+    while (delta > 455) { delta = Math.floor(delta / 35); k += 36; }
+    bias = k + Math.floor(36 * delta / (delta + 38));
+    n += Math.floor(i / len); i %= len;
+    out.splice(i++, 0, n);
+  }
+  return String.fromCodePoint(...out);
+}
+
+function scripts(label) {
+  const found = new Set();
+  for (const ch of label) {
+    if (!/\p{L}/u.test(ch)) continue;
+    found.add(/\p{Script=Latin}/u.test(ch) ? "latin" : /\p{Script=Cyrillic}/u.test(ch) ? "cyrillic" : /\p{Script=Greek}/u.test(ch) ? "greek" : "other");
+  }
+  return found;
+}
+
+function findImpostor(domain, subs, hosted) {
+  const sld = domain.split(".")[0];
+  const text = subs.join(".") + (hosted ? "" : "." + sld);
+  const cands = [...(hosted ? [] : [sld]), ...subs, ...text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)];
+  for (const brand of Object.keys(OFFICIAL)) {
+    if (OFFICIAL[brand].includes(domain)) continue;
+    const skel = skeleton(brand);
+    for (const c of cands) {
+      if (c === brand) return [50, `uses the name '${brand}' but belongs to ${domain}, not to them.`];
+      if (brand.length >= 5 && skeleton(c) === skel) return [70, `is spelled to look like '${brand}' (it's really ${domain}).`];
+      if (brand.length >= 6 && editDistance(c, brand) === 1) return [70, `is one letter away from '${brand}' (it's really ${domain}).`];
+      if (brand.length >= 6 && c.includes(brand) && c.length - brand.length <= 8) return [50, `contains the name '${brand}' but belongs to ${domain}, not to them.`];
+    }
+  }
+  return null;
+}
+
+function checkLink(text) {
+  let raw = extractUrl(text);
+  if (!raw) return {verdict:"none", score:0, raw:"", host:"", domain:"", reasons:[], official:null, advice:["Paste a link, or a message with one in it."]};
+  const reasons = []; let score = 0;
+  const flag = (pts, why) => { score += pts; reasons.push(why); };
+  const malformed = () => ({verdict:"careful", score:30, raw, host:"", domain:"", official:null,
+    reasons:["The link is malformed, so a browser may treat it in unexpected ways."], advice:["Don't use it. If you need the site, type its real address yourself."]});
+
+  const visible = raw.replace(INVISIBLE, "");
+  if (visible !== raw) { flag(30, "It has invisible characters hidden inside it, a way of disguising an address."); raw = visible; }
+
+  const hasScheme = /^[a-z][a-z0-9+.\-]*:/i.test(raw) && !/^[\w\-.]+:\d+(?:\/|$)/.test(raw);
+  let url = hasScheme ? raw : "http://" + raw;
+  const scheme = url.match(/^([^:]+):/)[1].toLowerCase();
+  const web = ["http","https","ftp"].includes(scheme);
+  if (BAD_SCHEMES.includes(scheme)) flag(100, `It starts with '${scheme}:', which runs code or opens local data instead of going to a website.`);
+  else if (!web) flag(30, `It uses an unusual kind of link ('${scheme}:').`);
+
+  let host = "", port = "", path = "", canon = "", rest = url.slice(scheme.length + 1);
+  if (web) {
+    let real; try { real = new URL(url); } catch { return malformed(); }
+    canon = real.hostname; port = real.port;
+    rest = rest.replace(/^[\/\\]*/, "");
+    const end = rest.search(/[\/\\?#]/);                  // browsers treat \ like /
+    const authority = end < 0 ? rest : rest.slice(0, end);
+    rest = end < 0 ? "" : rest.slice(end);
+    const at = authority.lastIndexOf("@");
+    host = authority.slice(at + 1).replace(/:\d*$/, "");
+    try { host = decodeURIComponent(host); } catch {}
+    host = host.normalize("NFKC").toLowerCase().replace(/\u3002/g, ".").replace(/\.$/, "");
+    if (at >= 0) flag(60, `Everything before the @ is ignored by your browser: this link really goes to ${host || "a different site"}.`);
+  }
+  path = rest.split(/[?#]/)[0].toLowerCase();
+
+  // numeric addresses, judged on what the browser would really open
+  const v4 = canon.match(/^(\d+)\.(\d+)\.\d+\.\d+$/), v6 = canon.startsWith("[");
+  const isIp = !!v4 || v6;
+  const local = canon === "localhost" || (v4 ? (v4[1] === "10" || v4[1] === "127" || (v4[1] === "192" && v4[2] === "168") ||
+    (v4[1] === "169" && v4[2] === "254") || (v4[1] === "172" && +v4[2] >= 16 && +v4[2] <= 31)) : v6 && /^\[(::1\]|fe[89ab])/.test(canon));
+  if (isIp) host = canon;
+  if (isIp && !local) flag(40, "It goes to a number instead of a website name. Real sites almost never do that.");
+
+  // letters from other alphabets, including ones hidden behind xn-- codes
+  const coded = host;
+  if (!isIp && /(^|\.)xn--/.test(host)) {
+    host = host.split(".").map(l => { if (!l.startsWith("xn--")) return l; try { return punyDecode(l); } catch { return l; } }).join(".");
+    flag(30, `Part of the address is written in a special code (it displays as '${host}'), a trick used to fake familiar names.`);
+  }
+  const labels = host ? host.split(".") : [];
+  if (labels.some(l => scripts(l).size > 1)) flag(50, "The address mixes letters from different alphabets, so some letters only LOOK like the usual ones.");
+  else if (/[^\x00-\x7f]/.test(host)) flag(20, "The address uses non-English letters, which can be used to imitate a familiar name.");
+
+  // famous names
+  const [domain, subs] = isIp ? [host, []] : host ? splitDomain(host) : ["", []];
+  const hosted = ANYONE_CAN_HOST.has(domain);
+  const official = hosted ? null : Object.keys(OFFICIAL).find(b => OFFICIAL[b].includes(domain)) || null;
+  if (hosted) flag(10, `Anyone can put a page or file on ${domain}, so it isn't proof of who made this one.`);
+  if (domain && !isIp && !official) {
+    const hit = findImpostor(domain, subs, hosted);
+    if (hit) flag(hit[0], "The address " + hit[1]);
+  }
+
+  if (SHORTENERS.has(domain)) flag(25, `${domain} is a link shortener: it hides where the link really goes, and this check can't see that.`);
+  const tld = labels.at(-1) || "";
+  if (!isIp && Object.hasOwn(RISKY_TLDS, tld)) flag(RISKY_TLDS[tld], `The ending '.${tld}' is ` + (RISKY_TLDS[tld] > 20 ? "easy to confuse with a file type, and often abused." : "cheap and very common on scam sites."));
+  if (subs.length >= 4) flag(15, "The address has a long chain of parts, a way of burying the real site name.");
+  if ((coded.replace(/xn--/g, "").match(/-/g) || []).length >= 3) flag(15, "The address has many dashes, typical of throw-away scam sites.");
+  if (port && port !== "80" && port !== "443") flag(15, `It uses an unusual port number (${port}).`);
+
+  const lowered = (rest + " " + host).toLowerCase();
+  const words = SCAM_WORDS.filter(w => lowered.includes(w)).sort();
+  if (words.length) flag(Math.min(10 * words.length, 30), "It contains words scammers love: " + words.slice(0, 4).join(", ") + ".");
+  if (endsWithAny(path, PROGRAM_EXT)) flag(40, "It downloads a program. Don't run programs that arrive in links, even from friends.");
+  else if (endsWithAny(path, ARCHIVE_EXT)) flag(10, "It downloads an archive, which can hide a program.");
+  if (["cdn.discordapp.com","media.discordapp.net"].includes(host) && path.includes("/attachments/") && endsWithAny(path, [...PROGRAM_EXT, ...ARCHIVE_EXT]))
+    flag(20, "Files shared through Discord are a common way malware spreads.");
+  if (hasScheme && scheme === "http" && !local && ["login","signin","sign-in","password","verify"].some(w => lowered.includes(w)))
+    flag(15, "It's a login-style page without the padlock (https).");
+
+  const verdict = score >= 60 ? "danger" : score >= 25 ? "careful" : "ok";
+  const advice = {
+    danger:["Don't tap it. If the page is already open, don't type anything into it.",
+      "If a friend sent it, their account may be hacked: tell them another way, not by replying.",
+      "If you already entered a password, change it on the real site and turn on 2-step verification."],
+    careful:["Don't enter passwords or download anything from it until you're sure.",
+      "Safer: type the site's real address yourself, or search for it."],
+    ok:["Nothing suspicious in the address itself. That isn't proof the page is safe, so stay careful with logins and downloads."]
+  }[verdict];
+  if (official && verdict === "ok") advice.unshift(`This is a real ${official[0].toUpperCase() + official.slice(1)} address.`);
+  if (local && verdict === "ok") advice.unshift("This points to a device on your own network (like your router), not to the internet.");
+  return {verdict, score, raw, host, domain, reasons, advice, official};
+}
+
+/* ---------- breached passwords ---------- */
+async function breachCount(password) {
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(password));
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+  const url = "https://api.pwnedpasswords.com/range/" + hex.slice(0, 5);
+  let res;
+  try { res = await fetch(url, {headers: {"Add-Padding": "true"}, cache: "no-store"}); }
+  catch { res = await fetch(url, {cache: "no-store"}); }
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const body = await res.text();
+  if (!/^[0-9A-F]{35}:\d+/i.test(body)) throw new Error("unexpected answer");
+  for (const line of body.split("\n")) {
+    const [suffix, count] = line.trim().split(":");
+    if (suffix.toUpperCase() === hex.slice(5)) return Number(count);
+  }
+  return 0;
+}
+
+/* ---------- password maker (no 0/O or 1/l/I, so it can be read aloud) ---------- */
+function randomBelow(n) {
+  const limit = Math.floor(2 ** 32 / n) * n, box = new Uint32Array(1);
+  do crypto.getRandomValues(box); while (box[0] >= limit);
+  return box[0] % n;
+}
+function makePassword(length, symbols) {
+  const sets = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789"];
+  if (symbols) sets.push("!@#$%&*-_=+?");
+  const all = sets.join("");
+  for (;;) {                                              // redraw until every kind is present
+    const pw = Array.from({length}, () => all[randomBelow(all.length)]).join("");
+    if (sets.every(s => [...pw].some(c => s.includes(c)))) return pw;
+  }
+}
+
+/* ---------- screen ---------- */
+const $ = id => document.getElementById(id);
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function list(items) { const ul = el("ul"); items.forEach(t => ul.append(el("li", t))); return ul; }
+function show(box, kind, title, ...parts) {
+  box.className = "result " + kind; box.replaceChildren(el("h2", title), ...parts); box.hidden = false;
+  box.scrollIntoView({block: "nearest"});
+}
+
+function runLink() {
+  const text = $("linkBox").value, r = checkLink(text);
+  const title = {none:"No link found", ok:"No red flags found", careful:"Be careful with this link", danger:"This looks like a scam or a trap"}[r.verdict];
+  const parts = [];
+  if (r.raw) {
+    parts.push(el("h3", r.domain ? "Where it really goes" : "Link checked"));
+    const addr = el("p", "", "addr");
+    if (r.domain) {
+      const front = r.host.slice(0, r.host.length - r.domain.length);
+      if (front) addr.append(el("span", front));
+      addr.append(el("b", r.domain));
+    } else addr.append(el("span", r.raw.slice(0, 300)));
+    parts.push(addr);
+  }
+  if (r.reasons.length) parts.push(el("h3", r.verdict === "ok" ? "Small things to know" : "Why"), list(r.reasons));
+  parts.push(...(r.raw ? [el("h3", "What to do")] : []), list(r.advice));
+  if ((text.match(/https?:\/\//gi) || []).length > 1) parts.push(el("p", "There's more than one link in there. Only the first was checked."));
+  show($("linkOut"), r.verdict, title, ...parts);
+}
+$("linkGo").onclick = () => { $("linkBox").blur(); runLink(); };
+$("linkBox").oninput = () => { $("linkOut").hidden = true; };
+$("linkPaste").onclick = async () => {
+  try { $("linkBox").value = await navigator.clipboard.readText(); runLink(); }
+  catch { $("linkBox").focus(); show($("linkOut"), "none", "Couldn't read the clipboard", el("p", "Touch and hold in the box, then tap Paste.")); }
+};
+
+let pwRun = 0;
+function hidePw() { $("pwBox").type = "password"; $("pwShow").textContent = "Show"; $("pwShow").setAttribute("aria-pressed", "false"); }
+function clearPw() { pwRun++; $("pwBox").value = ""; hidePw(); $("pwOut").hidden = true; $("pwGo").disabled = false; }
+$("pwShow").onclick = () => {
+  if ($("pwBox").type === "text") return hidePw();
+  $("pwBox").type = "text"; $("pwShow").textContent = "Hide"; $("pwShow").setAttribute("aria-pressed", "true");
+};
+$("pwBox").oninput = () => { pwRun++; $("pwOut").hidden = true; $("pwGo").disabled = false; };
+$("pwBox").onkeydown = e => { if (e.key === "Enter") $("pwGo").click(); };
+$("pwGo").onclick = async () => {
+  const pw = $("pwBox").value, out = $("pwOut"), run = ++pwRun;
+  if (!pw) return show(out, "none", "Type a password first");
+  if (!globalThis.crypto?.subtle) return show(out, "none", "Can't check here", el("p", "This only works when the app is opened from its https:// address."));
+  $("pwBox").blur(); $("pwGo").disabled = true; show(out, "none", "Checking…");
+  try {
+    const n = await breachCount(pw);
+    if (run !== pwRun) return;
+    if (n) show(out, "danger", "Found in breaches", el("p", `This password has shown up ${n.toLocaleString("en-US")} ${n === 1 ? "time" : "times"} in leaked data.`),
+      list(["Stop using it, and change it everywhere you've used it.", "Make a new one in the Generate tab."]));
+    else show(out, "ok", "Not in any known breach", el("p", "That doesn't make it strong. A short or guessable password is still a bad one, and so is one you reuse."));
+  } catch {
+    if (run === pwRun) show(out, "careful", "Couldn't check it", el("p", "The breach list didn't answer, so this password has not been checked. Check your connection and try again."));
+  }
+  if (run === pwRun) $("pwGo").disabled = false;
+};
+
+function remake() { $("lenOut").textContent = $("len").value; $("made").textContent = makePassword(+$("len").value, $("sym").checked); $("madeCopy").textContent = "Copy"; }
+$("madeNew").onclick = $("len").oninput = $("sym").onchange = remake;
+$("madeCopy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("made").textContent); $("madeCopy").textContent = "Copied"; }
+  catch { $("madeCopy").textContent = "Touch and hold to copy"; }
+};
+remake();
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  if (b.dataset.tab !== "breach") clearPw();
+  document.querySelectorAll("nav button").forEach(o => o === b ? o.setAttribute("aria-current", "page") : o.removeAttribute("aria-current"));
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== b.dataset.tab);
+  scrollTo(0, 0);
+});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
